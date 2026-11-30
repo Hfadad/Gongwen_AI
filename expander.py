@@ -1,52 +1,46 @@
-# -*- coding: utf-8 -*-
-import requests
+import  requests   #申请http，与ollama沟通
 
+def expand(short_input: str)->str:
+    prompt = f"""你是党政机关公文扩写助手。依据用户简短输入，生成一篇完整正式通知公文。
+严格遵守全部规则：
+1. 第一行输出公文标题，不要添加任何“标题：”前缀。
+2. 第二行输出主送机关，必须以全角冒号结尾，例如“各部门、各下属单位：”。
+3. 正文层次规范：
+    一级标题使用：一、 二、 三、（中文顿号）
+    二级标题使用：（一）（二）（三）（全角圆括号，括号内不要顿号）
+4. 全文最后两行依次为：发文单位、成文日期。
+    - 日期严格格式：YYYY年MM月DD日，全部阿拉伯数字，禁止中文大写〇。
+5. 只输出纯公文文本，禁止Markdown，不要输出解释、说明、思考。
+6. 段落只用单个换行分隔，不要多余空行。
 
-def expand_with_llm(short_text: str) -> dict:
-    # 万能版提示词：不限主题，只要求结构完整、语体规范
-    prompt = f"""你是一名专业的文字编辑。请将用户输入的简短文字，扩写为一篇结构完整的文章。
-【文本结构要求】（请严格遵守）：
-1. 第一行必须输出文章标题（不要加“标题：”两个字）。
-2. 第二行必须输出主送机关（以全角冒号结尾，如“各有关单位：”）。
-3. 中间部分输出正文，正文必须分条列出，用“一、”“二、”作为段落标号。
-4. 最后两行必须输出落款单位和日期。注意：直接写单位名称（如“××办公室”）和日期（如“2024年×月×日”），绝对不要写“落款单位：”或“日期：”等前缀。
-5. 直接输出纯文本，绝对不能使用任何 Markdown 格式（如 **、# 等）。
-
-用户输入：{short_text}
+用户输入：{short_input}
 """
-    resp = requests.post("http://localhost:11434/api/generate", json={
-        "model": "qwen2.5:7b",
-        "prompt": prompt,
-        "stream": False,
-        "options": {"temperature": 0.4, "top_p": 0.9}  # 稍微调高一点温度，让文字更生动
-    })
 
-    result_text = resp.json()["response"]
-    # 按行切分，过滤空行
-    lines = [line.strip() for line in result_text.split('\n') if line.strip()]
-    return {"lines": lines}# -*- coding: utf-8 -*-
-import requests
+    ollama_url = "http://localhost:11434/api/generate"#ollama固定的本地服务地址
 
-def expand_with_llm(short_text: str) -> dict:
-    # 模型只负责扩写，排版是在docx_formatter里
-    prompt = f"""你是一名专业的文字编辑。请将用户输入的简短文字，扩写为一篇结构完整的文章。
-要求：
-1. 必须包含：一个合适的标题、正文（要有详细的论述和分条说明）。
-2. 文章语体要正式、规范、流畅（类似公文或正式报告的风格）。
-3. 正文部分要有层次，请使用“一、”“二、”等作为段落标号。
-4. 结尾请随意编造一个落款单位和日期。
-5. 绝对不要输出Markdown格式（不要用**、#等符号），直接输出纯文本，段落之间用换行符隔开。
+    post_data = {
+        "model": "qwen2.5:7b",#调用的模型
+        "prompt": prompt,#提示词
+        "stream": False,#不要一行一行返回，一次性返回
+        "options": {
+            "temperature":0.4,
+            "top_p":0.9,
+            "repeat_penalty":1.1
+        }#越低越死板，越高越脑洞大，公文用 0.4 合适
+    }
 
-用户输入：{short_text}
-"""
-    resp = requests.post("http://localhost:11434/api/generate", json={
-        "model": "qwen2.5:7b",
-        "prompt": prompt,
-        "stream": False,
-        "options": {"temperature": 0.4, "top_p": 0.9} # 稍微调高一点温度，让文字更生动
-    })
+    try:
+        resp = requests.post(ollama_url, json=post_data, timeout=120)#等120秒就报错，防治卡死
+    except requests.exceptions.ConnectionError:
+        raise RuntimeError("错误：Ollama服务没有启动，请先打开Ollama软件！")
+    resp_json = resp.json()
+    raw_output = resp_json["response"]
 
-    result_text = resp.json()["response"]
-    # 按行切分，过滤空行
-    lines = [line.strip() for line in result_text.split('\n') if line.strip()]
-    return {"lines": lines}
+    raw_output = raw_output.replace("```", "")
+    raw_output = raw_output.replace("<|im_end|>", "")
+    return raw_output
+
+#测试代码
+if __name__ == "__main__":
+    res = expand("做好防火安全工作")
+    print(res)
